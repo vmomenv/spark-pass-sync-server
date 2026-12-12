@@ -28,21 +28,21 @@ Additional devices require `X-Device-Token` or `X-Recovery-Code`.
 
 ## Network payload
 
-Only personal WPA/WPA2/WPA3 Wi‑Fi is accepted in v1:
+`network` uses the GXDE `com.deepin.sync.Config` format. Each connection carries a
+Base64-encoded `.nmconnection` file:
 
 ```json
 {
+  "version": "1.0",
   "connections": [
     {
-      "ssid": "SparkWiFi",
-      "security": "wpa2-psk",
-      "password": "secret",
-      "hidden": false,
-      "autoconnect": true,
-      "priority": 0
+      "type": "wifi",
+      "filename": "SparkWiFi.nmconnection",
+      "contents": "W2Nvbm5lY3Rpb25dCmlkPVNwYXJrV2lGaQp0eXBlPXdpZmkK..."
     }
   ]
 }
 ```
 
-Unsupported enterprise/VPN/PPPoE/proxy secrets return `400`.
+Only personal Wi‑Fi is accepted in v1: open, WPA‑PSK and WPA3‑SAE. Enterprise
+`wpa-eap`, VPN, PPPoE and proxy credentials return `400`.

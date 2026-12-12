@@ -49,7 +49,7 @@ describeIntegration("master key rotation", () => {
       .put("/v1/sync/power")
       .set("Authorization", "Bearer token-a")
       .set("X-Device-Token", deviceToken)
-      .send({ baseRevision: 0, data: { sleep: true } });
+      .send({ baseRevision: 0, data: { version: "1.0", sleep: true } });
   });
 
   beforeEach(async () => {
@@ -91,6 +91,6 @@ describeIntegration("master key rotation", () => {
       .set("X-Device-Token", deviceToken);
 
     expect(response.status).toBe(200);
-    expect(response.body.data).toEqual({ sleep: true });
+    expect(response.body.data).toEqual({ version: "1.0", sleep: true });
   });
 });

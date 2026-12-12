@@ -71,11 +71,16 @@ describeIntegration("deepin sync API", () => {
     const body = {
       baseRevision: 0,
       data: {
+        version: "1.0",
         connections: [
           {
-            ssid: "SparkWiFi",
-            security: "wpa2-psk",
-            password: "super-secret-wifi",
+            type: "wifi",
+            filename: "SparkWiFi.nmconnection",
+            contents: Buffer.from(
+              "[connection]\nid=SparkWiFi\ntype=wifi\n\n" +
+                "[wifi]\nssid=SparkWiFi\n\n" +
+                "[wifi-security]\nkey-mgmt=wpa-psk\npsk=super-secret-wifi\n",
+            ).toString("base64"),
           },
         ],
       },
@@ -115,7 +120,7 @@ describeIntegration("deepin sync API", () => {
         .put("/v1/sync/appearance")
         .set("Authorization", "Bearer token-a")
         .set("X-Device-Token", deviceToken)
-        .send({ baseRevision, data: { theme: "dark" } });
+        .send({ baseRevision, data: { version: "1.0", theme: "dark" } });
 
     expect((await write(0)).status).toBe(200);
     const conflict = await write(0);
@@ -131,7 +136,7 @@ describeIntegration("deepin sync API", () => {
       .put("/v1/sync/dock")
       .set("Authorization", "Bearer token-a")
       .set("X-Device-Token", deviceA)
-      .send({ baseRevision: 0, data: { position: "bottom" } });
+      .send({ baseRevision: 0, data: { version: "1.0", position: "bottom" } });
 
     const crossAccount = await request(app)
       .get("/v1/sync/dock")
@@ -166,8 +171,17 @@ describeIntegration("deepin sync API", () => {
       .send({
         baseRevision: 0,
         data: {
+          version: "1.0",
           connections: [
-            { ssid: "Corp", security: "wpa-eap", password: "secret-password" },
+            {
+              type: "wifi",
+              filename: "Corp.nmconnection",
+              contents: Buffer.from(
+                "[connection]\nid=Corp\ntype=wifi\n\n" +
+                  "[wifi]\nssid=Corp\n\n" +
+                  "[wifi-security]\nkey-mgmt=wpa-eap\npassword=secret-password\n",
+              ).toString("base64"),
+            },
           ],
         },
       });
@@ -180,7 +194,7 @@ describeIntegration("deepin sync API", () => {
       .put("/v1/sync/power")
       .set("Authorization", "Bearer token-a")
       .set("X-Device-Token", deviceToken)
-      .send({ baseRevision: 0, data: { sleep: true } });
+      .send({ baseRevision: 0, data: { version: "1.0", sleep: true } });
 
     const deleted = await request(app)
       .delete("/v1/sync")
@@ -204,7 +218,7 @@ describeIntegration("deepin sync API", () => {
         .put("/v1/sync/launcher")
         .set("Authorization", "Bearer token-a")
         .set("X-Device-Token", deviceToken)
-        .send({ baseRevision: 0, data: { layout: Math.random() } });
+        .send({ baseRevision: 0, data: { version: "1.0", layout: Math.random() } });
 
     const results = await Promise.all([requestWrite(), requestWrite()]);
     const statuses = results.map((result) => result.status).sort();
