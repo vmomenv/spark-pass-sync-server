@@ -1,12 +1,71 @@
-import { createHmac, randomBytes } from "node:crypto";
+import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 
 import type { SyncAccount, SyncDevice } from "@prisma/client";
 
 import type { Database } from "../db/client.js";
-import { UnauthorizedError } from "../errors.js";
+import { ForbiddenError, UnauthorizedError } from "../errors.js";
 
 export function hashDeviceToken(token: string, pepper: string): string {
   return createHmac("sha256", pepper).update(token).digest("hex");
+}
+
+export function hashRecoveryCode(code: string, pepper: string): string {
+  return createHmac("sha256", pepper).update(`recovery:${code}`).digest("hex");
+}
+
+export function generateRecoveryCode(): string {
+  return randomBytes(32).toString("base64url");
+}
+
+export async function authorizeDeviceRegistration(input: {
+  database: Database;
+  account: SyncAccount;
+  deviceToken?: string | undefined;
+  recoveryCode?: string | undefined;
+  pepper: string;
+}): Promise<{ recoveryCode?: string }> {
+  if (!input.account.recoveryCodeHash) {
+    const recoveryCode = generateRecoveryCode();
+    await input.database.syncAccount.update({
+      where: { id: input.account.id },
+      data: {
+        recoveryCodeHash: hashRecoveryCode(recoveryCode, input.pepper),
+        recoveryCodeIssuedAt: new Date(),
+      },
+    });
+    return { recoveryCode };
+  }
+
+  if (input.deviceToken) {
+    await authenticateDevice({
+      database: input.database,
+      accountId: input.account.id,
+      token: input.deviceToken,
+      pepper: input.pepper,
+    });
+    return {};
+  }
+
+  if (
+    input.recoveryCode &&
+    input.account.recoveryCodeHash &&
+    timingSafeEqual(
+      Buffer.from(hashRecoveryCode(input.recoveryCode, input.pepper), "hex"),
+      Buffer.from(input.account.recoveryCodeHash, "hex"),
+    )
+  ) {
+    const recoveryCode = generateRecoveryCode();
+    await input.database.syncAccount.update({
+      where: { id: input.account.id },
+      data: {
+        recoveryCodeHash: hashRecoveryCode(recoveryCode, input.pepper),
+        recoveryCodeIssuedAt: new Date(),
+      },
+    });
+    return { recoveryCode };
+  }
+
+  throw new ForbiddenError();
 }
 
 export async function ensureAccount(database: Database, sparkSub: string): Promise<SyncAccount> {

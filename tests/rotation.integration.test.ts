@@ -27,6 +27,9 @@ describeIntegration("master key rotation", () => {
   beforeAll(async () => {
     database = createDatabaseClient({ datasources: { db: { url: databaseUrl } } });
     redis = new Redis(redisUrl);
+    await database.$executeRawUnsafe(
+      'TRUNCATE TABLE "sync_audit_logs", "sync_records", "sync_account_keys", "sync_devices", "sync_accounts" CASCADE',
+    );
     const app = createApp({
       database,
       redis,
@@ -76,6 +79,8 @@ describeIntegration("master key rotation", () => {
       verifier: new Verifier(),
       masterKeyHex: "b".repeat(64),
       masterKeyVersion: 2,
+      oldMasterKeyHex: "a".repeat(64),
+      oldMasterKeyVersion: 1,
       deviceTokenPepper: "test-pepper-0123456789abcdef0123456789abcdef",
       environment: "test",
     });

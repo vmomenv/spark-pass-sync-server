@@ -28,6 +28,8 @@ export class SyncService {
     private readonly database: Database,
     private readonly masterKeyHex: string,
     private readonly masterKeyVersion: number,
+    private readonly oldMasterKeyHex?: string,
+    private readonly oldMasterKeyVersion?: number,
   ) {}
 
   async get(accountId: string, module: SyncModule): Promise<DecryptedRecord | null> {
@@ -110,6 +112,15 @@ export class SyncService {
         );
       } catch (error) {
         if (isRetryable(error) && attempt < 2) continue;
+        if (isUnique(error)) {
+          const current = await this.database.syncRecord.findUnique({
+            where: {
+              accountId_module: { accountId: input.accountId, module: input.module },
+            },
+          });
+          if (current) throw new ConflictError(await this.decryptRecord(current, input.module));
+          if (attempt < 2) continue;
+        }
         throw error;
       }
     }
@@ -156,6 +167,16 @@ export class SyncService {
     };
   }
 
+  private keyForVersion(version: number): Buffer {
+    if (version === this.masterKeyVersion) {
+      return parseMasterKey(this.masterKeyHex);
+    }
+    if (this.oldMasterKeyHex && version === this.oldMasterKeyVersion) {
+      return parseMasterKey(this.oldMasterKeyHex);
+    }
+    throw new Error("No master key available for stored key version.");
+  }
+
   private async ensureKey(accountId: string): Promise<Buffer> {
     const existing = await this.database.syncAccountKey.findUnique({ where: { accountId } });
 
@@ -165,7 +186,7 @@ export class SyncService {
           wrappedDek: Buffer.from(existing.wrappedDek),
           wrapNonce: Buffer.from(existing.wrapNonce),
         },
-        parseMasterKey(this.masterKeyHex),
+        this.keyForVersion(existing.masterKeyVersion),
         existing.masterKeyVersion,
       );
     }
@@ -193,7 +214,7 @@ export class SyncService {
             wrappedDek: Buffer.from(raced.wrappedDek),
             wrapNonce: Buffer.from(raced.wrapNonce),
           },
-          parseMasterKey(this.masterKeyHex),
+          this.keyForVersion(raced.masterKeyVersion),
           raced.masterKeyVersion,
         );
       }

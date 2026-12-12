@@ -77,7 +77,7 @@ export class SparkPassTokenVerifier implements TokenVerifier {
       sub: parsed.data.sub,
       clientId: parsed.data.client_id,
     };
-    const expiresAt = Math.min(Date.now() + 60_000, (parsed.data.exp ?? Number.MAX_SAFE_INTEGER) * 1000);
+    const expiresAt = Math.min(Date.now() + 5_000, (parsed.data.exp ?? Number.MAX_SAFE_INTEGER) * 1000);
     this.cache.set(key, { value, expiresAt });
 
     return value;

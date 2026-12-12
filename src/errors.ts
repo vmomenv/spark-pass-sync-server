@@ -16,8 +16,8 @@ export class UnauthorizedError extends ApiError {
 }
 
 export class ForbiddenError extends ApiError {
-  constructor() {
-    super(403, "forbidden");
+  constructor(code = "forbidden") {
+    super(403, code);
   }
 }
 

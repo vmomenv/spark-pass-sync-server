@@ -100,6 +100,7 @@ export function createSyncRouter(input: {
   router.delete("/", async (request, response) => {
     const auth = request.syncAuth;
     if (!auth?.device) throw new ValidationError("Device required.");
+    await input.limiter.check(`delete:${auth.device.id}`, 5, 3600);
 
     await recordAudit(input.database, {
       accountId: auth.account.id,

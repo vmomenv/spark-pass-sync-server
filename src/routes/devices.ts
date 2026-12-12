@@ -1,10 +1,11 @@
 import { Router } from "express";
 import { z } from "zod";
 
-import { createRequireUser } from "../auth/middleware.js";
+import { createRequireDevice, createRequireUser } from "../auth/middleware.js";
 import type { Database } from "../db/client.js";
 import { recordAudit } from "../audit.js";
-import { registerDevice } from "../auth/device.js";
+import { authorizeDeviceRegistration, registerDevice } from "../auth/device.js";
+import type { RateLimiter } from "../rate-limit.js";
 import type { TokenVerifier } from "../auth/token-verifier.js";
 import { NotFoundError } from "../errors.js";
 
@@ -17,8 +18,10 @@ export function createDeviceRouter(input: {
   database: Database;
   verifier: TokenVerifier;
   pepper: string;
+  limiter: RateLimiter;
 }): Router {
   const router: Router = Router();
+  const requireDevice = createRequireDevice({ database: input.database, pepper: input.pepper });
   router.use(createRequireUser({ database: input.database, verifier: input.verifier }));
 
   router.post("/", async (request, response) => {
@@ -28,6 +31,15 @@ export function createDeviceRouter(input: {
       response.status(400).json({ error: "invalid_request" });
       return;
     }
+
+    await input.limiter.check(`device-register:${account.id}`, 10, 3600);
+    const authorization = await authorizeDeviceRegistration({
+      database: input.database,
+      account,
+      deviceToken: request.get("x-device-token") ?? undefined,
+      recoveryCode: request.get("x-recovery-code") ?? undefined,
+      pepper: input.pepper,
+    });
 
     const result = await registerDevice({
       database: input.database,
@@ -46,16 +58,18 @@ export function createDeviceRouter(input: {
     response.status(201).json({
       deviceId: result.device.id,
       deviceToken: result.token,
+      ...(authorization.recoveryCode ? { recoveryCode: authorization.recoveryCode } : {}),
     });
   });
 
-  router.get("/", async (request, response) => {
+  router.get("/", requireDevice, async (request, response) => {
     const account = request.syncAuth?.account;
     if (!account) {
       response.status(401).json({ error: "unauthorized" });
       return;
     }
 
+    await input.limiter.check(`device-list:${request.syncAuth!.device!.id}`, 60, 60);
     const devices = await input.database.syncDevice.findMany({
       where: { accountId: account.id },
       select: {
@@ -72,7 +86,7 @@ export function createDeviceRouter(input: {
     response.json({ devices });
   });
 
-  router.delete("/:id", async (request, response) => {
+  router.delete("/:id", requireDevice, async (request, response) => {
     const account = request.syncAuth?.account;
     const id = typeof request.params.id === "string" ? request.params.id : "";
     if (!account) {
@@ -80,6 +94,7 @@ export function createDeviceRouter(input: {
       return;
     }
 
+    await input.limiter.check(`device-manage:${request.syncAuth!.device!.id}`, 60, 60);
     const device = await input.database.syncDevice.findFirst({
       where: { id, accountId: account.id },
     });

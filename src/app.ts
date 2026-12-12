@@ -15,6 +15,8 @@ export interface AppDependencies {
   verifier: TokenVerifier;
   masterKeyHex: string;
   masterKeyVersion: number;
+  oldMasterKeyHex?: string | undefined;
+  oldMasterKeyVersion?: number | undefined;
   deviceTokenPepper: string;
   environment?: string;
 }
@@ -85,6 +87,8 @@ export function createApp(dependencies: AppDependencies): Express {
     dependencies.database,
     dependencies.masterKeyHex,
     dependencies.masterKeyVersion,
+    dependencies.oldMasterKeyHex,
+    dependencies.oldMasterKeyVersion,
   );
   const limiter = new RateLimiter(dependencies.redis);
 
@@ -92,6 +96,7 @@ export function createApp(dependencies: AppDependencies): Express {
     database: dependencies.database,
     verifier: dependencies.verifier,
     pepper: dependencies.deviceTokenPepper,
+    limiter,
   }));
 
   app.use("/v1/sync", createSyncRouter({

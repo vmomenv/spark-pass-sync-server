@@ -7,7 +7,7 @@ Deepin 同步服务。
 
 - Spark Pass Access Token 校验（OIDC introspection）
 - 设备级凭证（Device Token 只显示一次）
-- 10 个同步模块：network、audio、peripherals、updater、dock、launcher、
+- 11 个同步模块：network、audio、peripherals、updater、dock、launcher、
   background、screensaver、appearance、power、screen_edge
 - Wi‑Fi 个人 WPA/WPA2/WPA3 密码同步
 - AES-256-GCM 信封加密：每账户 DEK + 主密钥封装
@@ -80,7 +80,15 @@ Content-Type: application/json
 { "name": "My Laptop", "platform": "linux" }
 ```
 
-响应中的 `deviceToken` 只显示一次。
+首次注册响应还包含 `recoveryCode`，只显示一次。
+
+新增设备时：
+
+- 已有设备可用 `X-Device-Token` 批准；
+- 或使用一次性 `X-Recovery-Code`（每次使用后轮换）；
+- 两者都没有时返回 403 `device_approval_required`。
+
+这是为了防止窃取 Access Token 后自助注册设备并下载 Wi‑Fi 密码。
 
 ### 写入模块
 
@@ -126,6 +134,15 @@ GET    /v1/devices
 DELETE /v1/devices/:id
 ```
 
+## 备份
+
+```bash
+./deploy/backup/backup.sh
+./deploy/backup/restore.sh backups/deepin-sync-<timestamp>.dump
+```
+
+数据库备份与 `SYNC_MASTER_KEY` 必须分开保存；缺少主密钥时密文无法恢复。
+
 ## 主密钥轮换
 
 ```bash
@@ -136,7 +153,8 @@ SYNC_MASTER_KEY='<new 64 hex>' \
 pnpm rotate-master-key
 ```
 
-轮换只重新封装每账户 DEK，不重加密历史载荷。
+轮换只重新封装每账户 DEK，不重加密历史载荷。轮换期间服务端可通过
+`SYNC_OLD_MASTER_KEY` + `SYNC_OLD_MASTER_KEY_VERSION` 同时读取旧版本和当前版本。
 
 ## 备份
 
@@ -151,6 +169,11 @@ docker compose up -d --build
 ```
 
 服务只暴露内部 4200 端口，应由现有 Nginx/HTTPS 反向代理接入。
+
+## 生产密钥
+
+不要把主密钥只放在普通 Docker 环境变量中。生产应使用 Docker secret、独立
+`0400` 文件或 KMS/HSM 注入；`docker inspect` 不应暴露 `SYNC_MASTER_KEY`。
 
 ## 当前阶段
 

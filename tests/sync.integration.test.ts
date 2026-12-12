@@ -141,11 +141,13 @@ describeIntegration("deepin sync API", () => {
 
     const devices = await request(app)
       .get("/v1/devices")
-      .set("Authorization", "Bearer token-a");
+      .set("Authorization", "Bearer token-a")
+      .set("X-Device-Token", deviceA);
     const deviceId = devices.body.devices[0].id as string;
     const revoked = await request(app)
       .delete(`/v1/devices/${deviceId}`)
-      .set("Authorization", "Bearer token-a");
+      .set("Authorization", "Bearer token-a")
+      .set("X-Device-Token", deviceA);
     expect(revoked.status).toBe(200);
 
     const afterRevoke = await request(app)
@@ -189,6 +191,61 @@ describeIntegration("deepin sync API", () => {
     await expect(database.syncAccount.count()).resolves.toBe(0);
     await expect(database.syncAccountKey.count()).resolves.toBe(0);
     await expect(database.syncRecord.count()).resolves.toBe(0);
+    const deletionAudit = await database.syncAuditLog.findFirst({
+      where: { action: "sync.deleted" },
+    });
+    expect(deletionAudit).not.toBeNull();
+  });
+
+  it("returns 409 for concurrent first writes instead of 500", async () => {
+    const deviceToken = await register();
+    const requestWrite = () =>
+      request(app)
+        .put("/v1/sync/launcher")
+        .set("Authorization", "Bearer token-a")
+        .set("X-Device-Token", deviceToken)
+        .send({ baseRevision: 0, data: { layout: Math.random() } });
+
+    const results = await Promise.all([requestWrite(), requestWrite()]);
+    const statuses = results.map((result) => result.status).sort();
+    expect(statuses).toEqual([200, 409]);
+    const conflict = results.find((result) => result.status === 409);
+    expect(conflict?.body.current).toMatchObject({ module: "launcher", revision: 1 });
+  });
+
+  it("requires device approval or recovery code for additional devices", async () => {
+    const first = await request(app)
+      .post("/v1/devices")
+      .set("Authorization", "Bearer token-a")
+      .send({ name: "First", platform: "linux" });
+    expect(first.status).toBe(201);
+    expect(first.body.recoveryCode).toEqual(expect.any(String));
+
+    const withoutApproval = await request(app)
+      .post("/v1/devices")
+      .set("Authorization", "Bearer token-a")
+      .send({ name: "Stolen", platform: "linux" });
+    expect(withoutApproval.status).toBe(403);
+
+    const recovery = await request(app)
+      .post("/v1/devices")
+      .set("Authorization", "Bearer token-a")
+      .set("X-Recovery-Code", first.body.recoveryCode)
+      .send({ name: "Recovered", platform: "linux" });
+    expect(recovery.status).toBe(201);
+    expect(recovery.body.recoveryCode).not.toBe(first.body.recoveryCode);
+
+    const approved = await request(app)
+      .post("/v1/devices")
+      .set("Authorization", "Bearer token-a")
+      .set("X-Device-Token", first.body.deviceToken)
+      .send({ name: "Approved", platform: "linux" });
+    expect(approved.status).toBe(201);
+
+    const listWithoutDevice = await request(app)
+      .get("/v1/devices")
+      .set("Authorization", "Bearer token-a");
+    expect(listWithoutDevice.status).toBe(401);
   });
 
   it("reports status and rate limits reads", async () => {

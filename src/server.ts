@@ -25,6 +25,8 @@ const app = createApp({
   verifier,
   masterKeyHex: config.SYNC_MASTER_KEY,
   masterKeyVersion: config.SYNC_MASTER_KEY_VERSION,
+  oldMasterKeyHex: config.SYNC_OLD_MASTER_KEY,
+  oldMasterKeyVersion: config.SYNC_OLD_MASTER_KEY_VERSION,
   deviceTokenPepper: config.SYNC_DEVICE_TOKEN_PEPPER,
   environment: config.NODE_ENV,
 });

@@ -14,7 +14,8 @@ Base: `https://sync.example.com`
 
 ## Device
 
-`POST /v1/devices` → `{deviceId, deviceToken}`
+`POST /v1/devices` → `{deviceId, deviceToken, recoveryCode?}`
+Additional devices require `X-Device-Token` or `X-Recovery-Code`.
 `GET /v1/devices`
 `DELETE /v1/devices/:id`
 
