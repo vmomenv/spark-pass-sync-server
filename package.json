@@ -6,6 +6,7 @@
   "engines": {
     "node": ">=22.12 <25"
   },
+  "packageManager": "pnpm@10.14.0",
   "scripts": {
     "dev": "tsx watch src/server.ts",
     "build": "tsc -p tsconfig.json",
